@@ -8,9 +8,10 @@ Monitoring for MikroTik RouterOS 7 routers with Prometheus:
 - Alert rules with unit tests, and a Grafana dashboard.
 - Podman Quadlet and systemd units to run one exporter per router.
 
-Status: **experimental**. Not released yet; the first public version will be
-v0.1.0. It has run in production on a CCR1036 (RouterOS 7.25) since December
-2026, but options and examples may still change between versions.
+Status: **experimental**. The first public version is v0.1.0. It has run on a
+CCR1036 (RouterOS 7.25) since December 2026, but command-line options, metric
+names and examples may still change between versions, and there is no
+production support. See [Releases](#releases) to verify a download.
 
 ## How the exporter works
 
@@ -240,6 +241,21 @@ exporter produces.
 
 Code is written in small logical blocks separated by blank lines, so
 `ruff format` and black are not used; see [`AGENTS.md`](AGENTS.md).
+
+## Releases
+
+Each release on GitHub carries the source distribution and wheel, a
+`SHA256SUMS` file and its detached OpenPGP signature `SHA256SUMS.asc`, and
+the release tag itself is signed. The signing key is **PLDS Research
+<research@plds.lv>**, signing subkey
+`2D65 26D9 D46F 73D2 5FB7  FEE4 1072 BE1D D570 1F68` (primary key
+`705C 27A8 25DD 3B2A 294C  DFAB BE84 7604 FAC8 25A7`).
+
+```sh
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS
+git tag -v v0.1.0        # in a clone
+```
 
 ## Security
 
