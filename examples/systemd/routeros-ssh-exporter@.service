@@ -1,0 +1,31 @@
+# /etc/systemd/system/routeros-ssh-exporter@.service - without containers.
+# Needs python3 and openssh-client.  Install the package into a venv:
+#   python3 -m venv /opt/routeros-ssh-exporter
+#   /opt/routeros-ssh-exporter/bin/pip install /path/to/mikrotik-monitoring
+# System user:
+#   useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin routeros-ssh-exporter
+# Key and known_hosts in /etc/routeros-ssh-exporter/ssh, owned by that user, 0700/0600.
+#   systemctl enable --now routeros-ssh-exporter@r1   (reads /etc/routeros-ssh-exporter/r1.env)
+[Unit]
+Description=RouterOS SSH exporter for %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/routeros-ssh-exporter/%i.env
+ExecStart=/opt/routeros-ssh-exporter/bin/routeros-ssh-exporter --target ${TARGET} --user monitoring \
+    --identity /etc/routeros-ssh-exporter/ssh/id_ed25519 \
+    --known-hosts /etc/routeros-ssh-exporter/ssh/known_hosts \
+    --listen 127.0.0.1:${PORT} $EXTRA_ARGS
+# The ControlMaster socket goes to $RUNTIME_DIRECTORY (the default --control-path).
+RuntimeDirectory=routeros-ssh-exporter-%i
+User=routeros-ssh-exporter
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,51 @@
+"""The RouterOS script and the reader of its output."""
+
+import re
+
+import pytest
+
+from helpers import SAMPLE
+from routeros_ssh_exporter.collect import parse
+from routeros_ssh_exporter.script import SCRIPT, _ros_string, build_script
+
+
+def test_health_is_optional():
+    # CHR: /system/health is a settings menu without find; unguarded it
+    # would abort the whole script ("bad command name find").
+    assert ":do {:foreach i in=[/system/health/find] do={" in SCRIPT
+    assert '($v->"value"))}} on-error={}; :foreach i in=[/interface/find]' in SCRIPT
+
+
+def test_script_never_lists_or_filters_routes():
+    # A print or a `where` on a route menu visits every route (~11 us each
+    # on CHR); the only count is per peer, over its *advertised* routes.
+    assert not re.search(r"/(ip|ipv6|routing)/route\b", SCRIPT)
+
+    assert SCRIPT.count(" where ") == 1
+    assert SCRIPT.count("count-only") == 1
+    assert "/routing/bgp/advertisements/print count-only as-value where peer=" in SCRIPT
+
+
+def test_count_advertised_pattern_is_one_escaped_string():
+    script = build_script("^(ibgp|transit)-")
+
+    assert '(($v->"name") ~ "^(ibgp|transit)-")' in script
+    assert ':local adv ""' in script
+    assert build_script() == SCRIPT
+
+    # Quote and backslash escaped, no $variable expansion.
+    assert _ros_string('a"b\\c$') == '"a\\"b\\\\c\\$"'
+
+
+@pytest.mark.parametrize("text", [
+    # cut short (the channel closed mid-poll)
+    SAMPLE.replace("END", ""),
+    # an array concatenated without :tostr
+    "S|x-1|true|1|ip|0|0|0|0|0;S|y-1|true|1|ipv6|0|0|0|0|0\nEND",
+    # unknown tag
+    "X|1\nEND",
+    "",
+])
+def test_incomplete_or_malformed_output_is_rejected(text):
+    with pytest.raises(ValueError):
+        parse(text)

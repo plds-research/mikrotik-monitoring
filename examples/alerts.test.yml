@@ -1,0 +1,50 @@
+rule_files: [alerts.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'up{job="routeros",instance="r1"}'
+        values: '1x10 0x10'
+      - series: 'routeros_ssh_up{job="routeros",instance="r1"}'
+        values: '1x20'
+      - series: 'routeros_system_uptime_ticks{job="routeros",instance="r1"}'
+        values: '1000 4000 7000 100 3100'
+      - series: 'bird_protocol_up{job="routeros",instance="r1",name="ix-rs1-v4",proto="BGP",asn="64511",ip_version="4",family="ipv4",state="Down"}'
+        values: '0x10'
+      - series: 'bird_protocol_up{job="routeros",instance="r1",name="off-v4",proto="BGP",asn="64511",ip_version="4",family="ipv4"}'
+        values: '0x10'
+      - series: 'routeros_health_ok{job="routeros",instance="r1",sensor="psu2-state"}'
+        values: '1 1 0x6'
+      - series: 'node_cpu_load_percent{job="routeros",instance="r1",cpu="1"}'
+        values: '100x20'
+      - series: 'node_cpu_load_percent{job="routeros",instance="r1",cpu="2"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: RouterOSRebooted
+        exp_alerts:
+          - exp_labels: {severity: critical, job: routeros, instance: r1}
+            exp_annotations: {summary: "r1: uptime went backwards (reboot)"}
+      - eval_time: 3m
+        alertname: RouterOSBgpSessionDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: routeros, instance: r1, name: ix-rs1-v4, proto: BGP, asn: "64511",
+                         ip_version: "4", family: ipv4, state: Down}
+            exp_annotations: {summary: "r1: BGP ix-rs1-v4 (AS64511) not established"}
+      - eval_time: 3m
+        alertname: RouterOSHealthNotOk
+        exp_alerts:
+          - exp_labels: {severity: critical, job: routeros, instance: r1, sensor: psu2-state}
+            exp_annotations: {summary: "r1: psu2-state is not ok"}
+      - eval_time: 9m
+        alertname: RouterOSCollectorDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: routeros, instance: r1}
+            exp_annotations: {summary: "r1: SSH poll failing"}
+      - eval_time: 6m
+        alertname: RouterOSCorePegged
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: r1}
+            exp_annotations: {summary: "r1: one CPU core at 100 %"}
+      - eval_time: 6m
+        alertname: RouterOSCpuHigh

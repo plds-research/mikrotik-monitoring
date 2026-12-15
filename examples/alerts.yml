@@ -1,0 +1,107 @@
+# Alert rules for routeros-ssh-exporter (job="routeros", instance = router).
+# Thresholds are starting points; tune them per platform.
+# Unit tests: promtool test rules alerts.test.yml
+groups:
+  - name: routeros-collector
+    rules:
+      - alert: RouterOSCollectorDown
+        # exporter down, SSH refused (account, source address, host key) or a stalled CLI
+        expr: up{job="routeros"} == 0 or routeros_ssh_up{job="routeros"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }}: SSH poll failing"
+      - alert: RouterOSCollectorSlow
+        # one batched script normally takes well under a second
+        expr: routeros_ssh_poll_seconds{job="routeros"} > 5
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: SSH poll takes {{ $value | humanizeDuration }}"
+      - alert: RouterOSRebooted
+        expr: resets(routeros_system_uptime_ticks{job="routeros"}[15m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }}: uptime went backwards (reboot)"
+
+  - name: routeros-resources
+    rules:
+      - alert: RouterOSFreeMemoryLow
+        # storage_index 65536 = RAM (HOST-RESOURCES layout)
+        expr: >-
+          (routeros_storage_size_units{job="routeros",storage_index="65536"} - routeros_storage_used_units{job="routeros",storage_index="65536"})
+          / routeros_storage_size_units{job="routeros",storage_index="65536"} < 0.2
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: free memory below 20 %"
+      - alert: RouterOSCpuHigh
+        expr: avg by (instance) (node_cpu_load_percent{job="routeros"}) > 60
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: average CPU {{ $value }} %"
+      - alert: RouterOSCorePegged
+        # the routing process is mostly single-threaded: one core at 100 %
+        # stalls BGP while the average still looks fine
+        expr: max by (instance) (node_cpu_load_percent{job="routeros"}) >= 100
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: one CPU core at 100 %"
+      - alert: RouterOSHealthNotOk
+        # psuN-state, fan-state, ... (state-type /system/health values)
+        expr: routeros_health_ok{job="routeros"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.sensor }} is not ok"
+      - alert: RouterOSTemperatureHigh
+        expr: routeros_sensor_value{job="routeros",sensor=~".*temperature.*"} > 70
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.sensor }} {{ $value }} C"
+
+  - name: routeros-routing
+    rules:
+      - alert: RouterOSBgpSessionDown
+        # enabled connection without an established session; a disabled one
+        # (no `state` label) is administratively down and does not alert
+        expr: bird_protocol_up{job="routeros",proto="BGP",state="Down"} == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: BGP {{ $labels.name }} (AS{{ $labels.asn }}) not established"
+      - alert: RouterOSBgpSessionReset
+        expr: resets(routeros_bgp_session_uptime_seconds{job="routeros"}[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: BGP {{ $labels.connection }} re-established"
+      - alert: RouterOSOspfNeighbourNotFull
+        # a neighbour that is gone entirely has no series: pair this with an
+        # expected count per router if that matters (count(... == 8) < N)
+        expr: routeros_ospf_neighbor_state{job="routeros"} < 8
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: OSPF {{ $labels.neighbor }} on {{ $labels.interface }} not Full"
+
+  - name: routeros-interfaces
+    rules:
+      - alert: RouterOSInterfaceErrors
+        expr: >-
+          rate(node_network_receive_errs_total{job="routeros"}[5m]) > 0
+          or rate(node_network_transmit_errs_total{job="routeros"}[5m]) > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }}: errors on {{ $labels.device }}"
+      - alert: RouterOSInterfaceDown
+        # enabled (admin up) but not running; RouterOS ships every port enabled,
+        # so disable unused ports or narrow `device` before routing this anywhere
+        expr: routeros_if_admin_status{job="routeros"} == 1 and routeros_if_oper_status{job="routeros"} == 2
+        for: 2m
+        labels: {severity: info}
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.device }} enabled but not running"

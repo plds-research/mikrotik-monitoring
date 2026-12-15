@@ -1,0 +1,57 @@
+---
+# The same account via community.routeros (RouterOS API).  Each task touches
+# only this account's own objects (restrict); other users, groups and keys are
+# never read for removal.  The random password is set on creation only.
+#
+# vars:
+#   routeros_monitoring_user:
+#     name: monitoring
+#     group: monitor
+#     address: 198.51.100.10/32
+#     ssh_key: "ssh-ed25519 AAAA... routeros-ssh-exporter"
+- name: Ensure the monitoring user group
+  community.routeros.api_modify:
+    hostname: "{{ ansible_host }}"
+    username: "{{ routeros_api_user }}"
+    password: "{{ routeros_api_password }}"
+    path: user group
+    restrict: [{field: name, values: ["{{ routeros_monitoring_user.group }}"]}]
+    handle_absent_entries: remove
+    handle_entries_content: remove_as_much_as_possible
+    data:
+      - name: "{{ routeros_monitoring_user.group }}"
+        # RouterOS canonical order: granted first, then denied.
+        policy: ssh,read,!local,!telnet,!ftp,!reboot,!write,!policy,!test,!winbox,!password,!web,!sniff,!sensitive,!api,!romon,!rest-api
+  delegate_to: localhost
+
+- name: Ensure the monitoring user
+  community.routeros.api_modify:
+    hostname: "{{ ansible_host }}"
+    username: "{{ routeros_api_user }}"
+    password: "{{ routeros_api_password }}"
+    path: user
+    restrict: [{field: name, values: ["{{ routeros_monitoring_user.name }}"]}]
+    handle_absent_entries: remove
+    handle_entries_content: remove_as_much_as_possible
+    handle_write_only: create_only
+    data:
+      - name: "{{ routeros_monitoring_user.name }}"
+        group: "{{ routeros_monitoring_user.group }}"
+        address: "{{ routeros_monitoring_user.address }}"
+        password: "{{ lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits']) }}"
+  diff: false
+  delegate_to: localhost
+
+- name: Ensure the monitoring user's SSH key
+  community.routeros.api_modify:
+    hostname: "{{ ansible_host }}"
+    username: "{{ routeros_api_user }}"
+    password: "{{ routeros_api_password }}"
+    path: user ssh-keys
+    restrict: [{field: user, values: ["{{ routeros_monitoring_user.name }}"]}]
+    handle_absent_entries: remove
+    handle_entries_content: remove_as_much_as_possible
+    data:
+      - user: "{{ routeros_monitoring_user.name }}"
+        key: "{{ routeros_monitoring_user.ssh_key }}"
+  delegate_to: localhost

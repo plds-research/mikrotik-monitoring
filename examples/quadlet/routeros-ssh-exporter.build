@@ -1,0 +1,11 @@
+# /etc/containers/systemd/routeros-ssh-exporter.build
+# Builds localhost/routeros-ssh-exporter from a checkout of this repository
+# in /opt/mikrotik-monitoring.
+[Unit]
+Description=Build the RouterOS SSH exporter image
+
+[Build]
+ImageTag=localhost/routeros-ssh-exporter:latest
+File=/opt/mikrotik-monitoring/Containerfile
+SetWorkingDirectory=/opt/mikrotik-monitoring
+Pull=missing

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local configuration and keys, never committed
+*.env
+!examples/router.env
+id_ed25519*
+known_hosts
+
+# Editor and tool artifacts
+tags
+TAGS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

@@ -1,0 +1,13 @@
+mikrotik-monitoring (routeros-ssh-exporter)
+Copyright 2026 PLDS Research
+
+This product is licensed under the Apache License, Version 2.0 (LICENSE).
+Documentation is licensed under CC BY 4.0 (LICENSES/CC-BY-4.0.txt).
+
+No code from other projects is copied into this repository, and the exporter
+uses only the Python standard library. Metric names and label conventions
+follow node_exporter, snmp_exporter and bird_exporter so that existing
+dashboards and alerts keep working; no code of those projects is included.
+
+MikroTik and RouterOS are trademarks of SIA Mikrotikls. This project is not
+affiliated with or endorsed by MikroTik.

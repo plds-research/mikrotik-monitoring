@@ -1,0 +1,28 @@
+# /etc/containers/systemd/routeros-ssh-exporter@.container
+# One instance per router: routeros-ssh-exporter@r1.service reads
+# /etc/routeros-ssh-exporter/r1.env (TARGET=, PORT=, see ../router.env).
+# The directory /etc/routeros-ssh-exporter/ssh holds id_ed25519 and
+# known_hosts, owned by uid 9436 (the image's user), mode 0700/0600.
+[Unit]
+Description=RouterOS SSH exporter for %i
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=routeros-ssh-exporter.build
+ContainerName=routeros-ssh-exporter-%i
+Volume=/etc/routeros-ssh-exporter/ssh:/etc/routeros-ssh-exporter:ro
+PublishPort=127.0.0.1:${PORT}:9436
+# ReadOnly keeps podman's own tmpfs on /tmp: it holds the ControlMaster socket.
+ReadOnly=true
+NoNewPrivileges=true
+Exec=--target ${TARGET} --user monitoring --identity /etc/routeros-ssh-exporter/id_ed25519 --known-hosts /etc/routeros-ssh-exporter/known_hosts --control-path /tmp/ssh-master --listen 0.0.0.0:9436 $EXTRA_ARGS
+
+[Service]
+# systemd (not podman) expands ${TARGET}, ${PORT} and $EXTRA_ARGS from this file.
+EnvironmentFile=/etc/routeros-ssh-exporter/%i.env
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
