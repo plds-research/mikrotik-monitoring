@@ -43,11 +43,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--listen", default="127.0.0.1:9436",
         help="HTTP address (default 127.0.0.1:9436; [::1]:9436 for IPv6)",
     )
-    # Below a 10 s scrape_timeout: a hung poll reports routeros_ssh_up 0
-    # instead of failing the whole scrape.
+    # Below a 25 s scrape_timeout: a hung poll reports routeros_ssh_up 0
+    # instead of failing the whole scrape.  A router with full views needs
+    # seconds per poll while its routing process recalculates.
     parser.add_argument(
-        "--timeout", type=float, default=8,
-        help="seconds per poll; keep it below the scrape timeout (default 8)",
+        "--timeout", type=float, default=20,
+        help="seconds per poll; keep it below the scrape timeout (default 20)",
     )
     parser.add_argument(
         "--count-advertised", metavar="REGEX",

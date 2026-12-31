@@ -18,12 +18,24 @@ def test_health_is_optional():
 
 def test_script_never_lists_or_filters_routes():
     # A print or a `where` on a route menu visits every route (~11 us each
-    # on CHR); the only count is per peer, over its *advertised* routes.
+    # on CHR).  By default the advertised routes are walked once per poll and
+    # counted per peer, and the route origins are read in one print (a get
+    # per origin recomputes the counts).
     assert not re.search(r"/(ip|ipv6|routing)/route\b", SCRIPT)
 
-    assert SCRIPT.count(" where ") == 1
-    assert SCRIPT.count("count-only") == 1
-    assert "/routing/bgp/advertisements/print count-only as-value where peer=" in SCRIPT
+    assert " where " not in SCRIPT
+    assert "count-only" not in SCRIPT
+    assert SCRIPT.count("/routing/bgp/advertisements/print as-value proplist=peer") == 1
+    assert ":foreach v in=[/routing/stats/origin/print as-value]" in SCRIPT
+    assert "/routing/stats/origin/get" not in SCRIPT
+
+
+def test_count_advertised_pattern_counts_only_the_named_sessions():
+    # A router that exports full tables names the sessions: no full walk then.
+    script = build_script("^ibgp-")
+
+    assert "/routing/bgp/advertisements/print as-value" not in script
+    assert script.count("/routing/bgp/advertisements/print count-only as-value where peer=") == 1
 
 
 def test_count_advertised_pattern_is_one_escaped_string():

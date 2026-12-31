@@ -16,14 +16,17 @@ Notes (RouterOS 7.25, CHR and CCR1036):
 - remote.afi is an array.  Concatenated as it is, an MP session (ip+ipv6)
   would repeat the whole line once per AFI, so it goes through `:tostr`.
 - Route counts come from /routing/stats/origin (route-count index 1 = IPv4,
-  2 = IPv6), which is O(origins).  A count-only of /ip/route costs about
-  0.2 s of routing CPU per million paths, and any `where` on a route menu
-  visits every route.
-- A count-only of advertisements per peer is exact without
-  keep-sent-attributes, but costs about 35 us per *advertised* route on a
-  CCR1036 (about 10 ms for a session that exports a handful of routes).  A
-  session that exports a full table would take about 35 s, so
-  --count-advertised limits the count to some sessions.
+  2 = IPv6), read in one `print as-value`.  A `get` per origin recomputes the
+  counts: with two full views on a CCR1036 its 36 origins took 3.2 s by
+  find/get and 0.06 s by print.  A count-only of /ip/route costs about 0.2 s
+  of routing CPU per million paths, and any `where` on a route menu visits
+  every route.
+- Advertised routes are counted in one walk over the advertisements, per
+  peer.  A `count-only where peer=` per session costs about 0.2 s each on the
+  same CCR1036 even when it exports a handful of routes.  A router that
+  exports full tables would walk them all, so --count-advertised names the
+  sessions to count, each with its own count-only (about 35 us per advertised
+  route).
 """
 
 from __future__ import annotations
@@ -111,6 +114,15 @@ def _foreach(menu: str, *body: str) -> str:
     return f":foreach i in=[{menu}/find] do={{" + "; ".join(statements) + "}"
 
 
+def _foreach_print(menu: str, *body: str) -> str:
+    """The same over one `print as-value` snapshot of the menu.
+
+    For /routing/stats/origin every `get` recomputes the counts (see the
+    module notes).
+    """
+    return f":foreach v in=[{menu}/print as-value] do={{" + "; ".join(body) + "}"
+
+
 def _optional(statement: str) -> str:
     """Skip the statement where its menu does not exist.
 
@@ -137,10 +149,12 @@ def _count_advertised(pattern: str | None) -> tuple[str, str]:
     count = '[/routing/bgp/advertisements/print count-only as-value where peer=($v->"name")]'
     established = '($v->"established") = true'
 
+    # $advc is built once per poll by _advertised_by_peer().
     if pattern is None:
         return (
             ":local adv 0",
-            f":if ({established}) do={{:set adv {count}}}",
+            f':if ({established}) do={{:local n ($advc->($v->"name")); '
+            ':if ([:typeof $n] = "num") do={:set adv $n}}',
         )
 
     matches = f'($v->"name") ~ {_ros_string(pattern)}'
@@ -148,6 +162,22 @@ def _count_advertised(pattern: str | None) -> tuple[str, str]:
         ':local adv ""',
         f":if (({established}) && ({matches})) do={{:set adv {count}}}",
     )
+
+
+def _advertised_by_peer(pattern: str | None) -> list[str]:
+    """One walk over the advertisements, counted per peer into $advc.
+
+    Only without a pattern: with one, the named sessions are counted each by
+    its own count-only and nothing else is walked.
+    """
+    if pattern is not None:
+        return []
+
+    return [
+        ":local advc ({})",
+        ":foreach a in=[/routing/bgp/advertisements/print as-value proplist=peer] do={"
+        ':local p ($a->"peer"); :set ($advc->$p) (($advc->$p) + 1)}',
+    ]
 
 
 def build_script(count_advertised: str | None = None) -> str:
@@ -163,9 +193,10 @@ def build_script(count_advertised: str | None = None) -> str:
         _foreach("/system/resource/cpu", _put(CPU)),
         _optional(_foreach("/system/health", _put(HEALTH))),
         _foreach("/interface", _put(INTERFACE)),
-        _foreach("/routing/stats/origin", _put(ROUTE_ORIGIN)),
+        _foreach_print("/routing/stats/origin", _put(ROUTE_ORIGIN)),
         _foreach("/routing/ospf/neighbor", _put(OSPF_NEIGHBOR)),
         _foreach("/routing/bgp/connection", _put(BGP_CONNECTION)),
+        *_advertised_by_peer(count_advertised),
         _foreach(
             "/routing/bgp/session",
             *session_uptime,

@@ -38,7 +38,7 @@ def test_defaults():
 
     assert args.port == 22
     assert args.listen == "127.0.0.1:9436"
-    assert args.timeout == 8
+    assert args.timeout == 20
     assert args.count_advertised is None
 
 

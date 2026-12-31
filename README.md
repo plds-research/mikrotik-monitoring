@@ -28,7 +28,8 @@ the same with 10 routes or with 2 million.
 - A failed poll answers HTTP 503, so `up == 0` in Prometheus means the router
   was not polled.
 - Typical poll time is 0.4–0.8 s on a CCR1036 holding about 270k IPv4 and 47k
-  IPv6 paths.
+  IPv6 paths, and 0.9–1.7 s on the same router with two full views (about
+  3 million paths in all).
 
 ## Why not SNMP / REST / API?
 
@@ -74,19 +75,22 @@ OSPF neighbours use the label `ospf_instance`, not `instance`, because
 
 ## Advertised-route count and `--count-advertised`
 
-`bird_protocol_prefix_export_count` comes from
-`/routing/bgp/advertisements/print count-only where peer=...`. That command is
-exact, but it **costs about 35 µs per advertised route** (measured on a
-CCR1036).
+`bird_protocol_prefix_export_count` is the number of routes advertised to the
+peer, after the export filter.
 
-- That is fine for sessions that advertise a handful of prefixes (your own
-  prefixes to upstreams, IXes and iBGP): about 10 ms each.
-- One session that sends a full table to a customer or downstream would add
-  about 35 s to every poll. The poll would time out (8 s by default) and keep
-  the router CPU busy.
+- By default the exporter walks `/routing/bgp/advertisements` **once per
+  poll** and counts the entries per peer. That costs about as much as the
+  advertisements themselves: on a CCR1036 that advertises a handful of
+  prefixes to each of 11 sessions, 0.16 s. (Up to 0.1.0 it ran a
+  `count-only where peer=...` per session instead, about 0.2 s each even for a
+  handful of routes.)
+- A router that sends a full table to a customer or downstream would walk all
+  of it on every poll: about 35 µs per advertised route, so about 35 s per
+  full table. The poll would time out and keep the router CPU busy.
 
-By default the exporter counts every established session. On a router that
-exports full tables, limit the count with `--count-advertised REGEX`:
+On a router that exports full tables, name the sessions to count with
+`--count-advertised REGEX`; each of them is then counted by its own
+`count-only where peer=...` and nothing else is walked:
 
 ```sh
 --count-advertised '^(ibgp|transit|ix)-'
@@ -158,7 +162,7 @@ command.
 | `--identity`, `--known-hosts` | (required) | private key, pinned host key |
 | `--listen` | `127.0.0.1:9436` | HTTP address; `[::1]:9436` for IPv6 |
 | `--control-path` | `$RUNTIME_DIRECTORY/ssh-%C` or `/tmp/ssh-%C` | ControlMaster socket |
-| `--timeout` | 8 | seconds per poll; keep it below the scrape timeout |
+| `--timeout` | 20 | seconds per poll; keep it below the scrape timeout |
 | `--count-advertised` | every session | RouterOS regex on session names whose advertised routes are counted (see above) |
 
 For long-running use, pick one of these:
@@ -184,7 +188,7 @@ systemctl enable --now routeros-ssh-exporter@r1
 
 - [`examples/prometheus.yml`](examples/prometheus.yml) is a scrape job
   (`job="routeros"`, `instance` = router name). Use a 30 s interval and a
-  10 s timeout.
+  25 s timeout.
 - [`examples/alerts.yml`](examples/alerts.yml) holds rules for the collector,
   resources, health, BGP, OSPF and interfaces, with unit tests in
   [`examples/alerts.test.yml`](examples/alerts.test.yml).
