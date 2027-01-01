@@ -15,7 +15,7 @@ import http.server
 import os
 
 from . import __version__
-from .poller import Poller, SshTarget, ssh_command
+from .poller import Poller, SshTarget, close_command, ssh_command
 from .script import build_script
 
 
@@ -97,7 +97,7 @@ def main(argv: list[str] | None = None) -> None:
         control_path=args.control_path,
     )
     script = build_script(args.count_advertised)
-    poller = Poller(ssh_command(target, script), timeout=args.timeout)
+    poller = Poller(ssh_command(target, script), close_command(target), timeout=args.timeout)
 
     host, port = args.listen.rsplit(":", 1)
     server = http.server.ThreadingHTTPServer((host.strip("[]"), int(port)), make_handler(poller))
